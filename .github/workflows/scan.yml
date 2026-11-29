@@ -52,6 +52,16 @@ jobs:
       - name: 스캔
         run: python trend_scanner.py "$MARKET" --site site
 
+      # 보유 종목 감시 알림(텔레그램). 규칙·토큰은 저장소 Secrets에만 있고, 공개 로그에는 건수만 남긴다.
+      # 설정이 없거나 실패해도 스캔·배포에는 영향이 없다.
+      - name: 보유 종목 감시 알림
+        continue-on-error: true
+        env:
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python portfolio_watch.py "$MARKET" 2>/dev/null
+
       - name: 스캔 기록 저장
         run: |
           git config user.name "trend-scan-bot"

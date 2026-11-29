@@ -38,8 +38,8 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("트렌드 템플릿 스캐너")
-        self.geometry("720x640")
-        self.minsize(560, 520)
+        self.geometry("720x700")
+        self.minsize(560, 600)
         try:
             self.iconbitmap(str(BASE / "assets" / "app.ico"))
         except Exception:
@@ -104,7 +104,7 @@ class App(tk.Tk):
         # 진행 기록
         logf = ttk.Frame(root)
         logf.pack(fill="both", expand=True, pady=(4, 10))
-        self.log = tk.Text(logf, height=10, wrap="word", font=("Consolas" if os.name == "nt" else "TkFixedFont", 9),
+        self.log = tk.Text(logf, height=8, wrap="word", font=("Consolas" if os.name == "nt" else "TkFixedFont", 9),
                            relief="flat", background="#f3f5f3", padx=8, pady=6)
         sb = ttk.Scrollbar(logf, command=self.log.yview)
         self.log.configure(yscrollcommand=sb.set, state="disabled")
@@ -122,14 +122,20 @@ class App(tk.Tk):
         self.us_cap = tk.StringVar(value=str(self.cfg.get("us_min_cap_eok_usd", 20)))
         ttk.Entry(st, textvariable=self.us_cap, width=6, justify="right").grid(row=0, column=4, padx=4)
         ttk.Label(st, text="억 달러").grid(row=0, column=5, sticky="w")
-        ttk.Label(st, text="휴대폰 앱 주소").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(st, text="패턴 후보 최소 RS").grid(row=1, column=0, sticky="w", pady=(8, 0))
+        self.pat_rs = tk.StringVar(value=str(self.cfg.get("pattern_rs_min", 85)))
+        ttk.Entry(st, textvariable=self.pat_rs, width=8, justify="right").grid(row=1, column=1, padx=4, pady=(8, 0))
+        ttk.Label(st, text="8번째 조건 최소 RS").grid(row=1, column=3, sticky="w", pady=(8, 0))
+        self.rs_min = tk.StringVar(value=str(self.cfg.get("rs_min", 80)))
+        ttk.Entry(st, textvariable=self.rs_min, width=6, justify="right").grid(row=1, column=4, padx=4, pady=(8, 0))
+        ttk.Label(st, text="휴대폰 앱 주소").grid(row=3, column=0, sticky="w", pady=(8, 0))
         self.phone = tk.StringVar(value=self.cfg.get("phone_url", ""))
-        ttk.Entry(st, textvariable=self.phone).grid(row=1, column=1, columnspan=5, sticky="ew", padx=4, pady=(8, 0))
+        ttk.Entry(st, textvariable=self.phone).grid(row=3, column=1, columnspan=5, sticky="ew", padx=4, pady=(8, 0))
         st.columnconfigure(5, weight=1)
-        ttk.Button(st, text="저장", command=self.save_cfg).grid(row=0, column=6, rowspan=2, padx=(12, 0), sticky="ns")
+        ttk.Button(st, text="저장", command=self.save_cfg).grid(row=0, column=6, rowspan=4, padx=(12, 0), sticky="ns")
         self.auto = tk.BooleanVar(value=self.tasks_registered())
         ttk.Checkbutton(st, text="평일 자동 스캔 (한국 17:50 · 미국 화~토 07:20, PC가 켜져 있을 때)",
-                        variable=self.auto, command=self.toggle_auto).grid(row=2, column=0, columnspan=7, sticky="w", pady=(10, 0))
+                        variable=self.auto, command=self.toggle_auto).grid(row=4, column=0, columnspan=7, sticky="w", pady=(10, 0))
         self._phone_state()
 
     # ------------------------------------------------------------ 상태
@@ -146,10 +152,10 @@ class App(tk.Tk):
             h = [x for x in hist if x["market"] == m]
             d = (s["pass"] - h[-2]["pass"]) if len(h) > 1 else None
             pat = s.get("patterns", 0)
-            big.config(text=f"{s['pass']}종목 통과")
+            big.config(text=f"A등급 {s.get('gradeA', 0)}종목" if "gradeA" in s else f"{s['pass']}종목 통과")
             sub.config(text=(f"기준일 {s['asOf']}" + (" (장중 시세)" if s.get("intraday") else " 종가")
                              + (f" · 직전 대비 {d:+d}" if d is not None else "")
-                             + f"\nVCP {s['vcp']} · 베이스 패턴 {pat} · 스캔 {s['universe']:,}종목"))
+                             + f"\nB등급 {s.get('gradeB', 0)} · 8개 조건 {s['pass']} · VCP {s['vcp']} · 패턴 {pat}"))
 
     def tasks_registered(self):
         if os.name != "nt":
@@ -230,16 +236,18 @@ class App(tk.Tk):
     def save_cfg(self, quiet=False):
         try:
             kr, us = float(self.kr_cap.get().replace(",", "")), float(self.us_cap.get().replace(",", ""))
-            if kr <= 0 or us <= 0:
+            prs = int(float(self.pat_rs.get()))
+            rsm = int(float(self.rs_min.get()))
+            if kr <= 0 or us <= 0 or not 1 <= prs <= 99 or not 1 <= rsm <= 99:
                 raise ValueError
         except ValueError:
-            messagebox.showwarning("설정", "시가총액 기준은 0보다 큰 숫자로 입력하세요.")
+            messagebox.showwarning("설정", "시가총액은 0보다 큰 숫자, RS는 1~99로 입력하세요.")
             return
-        self.cfg.update({"kr_min_cap_eok": kr, "us_min_cap_eok_usd": us, "phone_url": self.phone.get().strip()})
+        self.cfg.update({"kr_min_cap_eok": kr, "us_min_cap_eok_usd": us, "phone_url": self.phone.get().strip(), "pattern_rs_min": prs, "rs_min": rsm})
         CONFIG.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=1), encoding="utf-8")
         self._phone_state()
         if not quiet:
-            self.append(f"설정 저장: 한국 {kr:,.0f}억 원 이상, 미국 {us:,.0f}억 달러 이상 (다음 스캔부터 적용)\n")
+            self.append(f"설정 저장: 한국 {kr:,.0f}억 원 이상, 미국 {us:,.0f}억 달러 이상, 8번째 조건 RS {rsm} 이상, 패턴 후보 RS {prs} 이상 (다음 스캔부터 적용)\n")
 
     def toggle_auto(self):
         if os.name != "nt":

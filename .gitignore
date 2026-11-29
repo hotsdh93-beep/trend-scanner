@@ -1,0 +1,7 @@
+logs/
+site/
+트렌드스캐너.html
+__pycache__/
+
+# 보유 종목 감시 규칙 (개인 정보, 공개 저장소에 올리지 않음)
+portfolio.json
