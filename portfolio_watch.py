@@ -15,6 +15,7 @@
       PORTFOLIO_JSON      감시 규칙(아래 형식)
       TELEGRAM_BOT_TOKEN  텔레그램 봇 토큰
       TELEGRAM_CHAT_ID    알림 받을 채팅 ID
+      KIS_APP_KEY, KIS_APP_SECRET  (선택) 한국투자증권 API 키. 있으면 감시 종목 시세를 증권사 공식 시세로 확인
   - PC: 같은 이름의 환경 변수, 또는 이 폴더의 portfolio.json (.gitignore에 포함됨)
 
 PORTFOLIO_JSON 형식 예시
@@ -26,6 +27,7 @@ PORTFOLIO_JSON 형식 예시
   "trend_watch": [{"s": "000660.KS", "n": "SK하이닉스"}, {"s": "005930.KS", "n": "삼성전자"}],
   "exclude_industries": ["Semiconductors", "Semiconductor Equipment & Materials"]
 }
+미국 종목은 "excd"(한국투자증권 거래소 코드: NAS 나스닥, NYS 뉴욕, AMS 아멕스·Arca)를 적으면 증권사 조회가 빨라진다.
 
 알림 종류 (모두 '어제→오늘' 사이에 상태가 바뀐 날에만 보낸다. 매일 같은 알림이 반복되지 않게)
   1. 가격 규칙: above/below 기준가를 넘거나 깨는 날, 그리고 기준가 warn_pct% 이내로 처음 들어온 날
@@ -80,12 +82,20 @@ def _load(path):
 
 
 # ---------------------------------------------------------------- 시세
-def closes(symbols, market):
-    """종목별 일봉 종가 배열(오래된 → 최신). 한국 종목은 마지막 봉을 KRX 공식 종가로 맞춘다."""
+def closes(symbols, market, excd_map=None):
+    """종목별 일봉 종가 배열(오래된 → 최신).
+    한국투자증권 API 키가 있으면 증권사 공식 시세를 먼저 쓰고, 없거나 실패한 종목만 야후 시세로 받는다.
+    야후 한국 종목은 마지막 봉을 KRX 공식 종가로 맞춘다."""
     if not symbols:
         return {}
+    import numpy as np
+    import kis_price
+    got = {s: np.array(v, float) for s, v in kis_price.closes(sorted(symbols), excd_map).items()}
+    rest = [s for s in symbols if s not in got]
+    if not rest:
+        return got
     import trend_scanner as ts
-    prices = ts.download_prices(list(symbols))
+    prices = ts.download_prices(rest)
     if market == "kr":
         lst = None
         try:
@@ -98,7 +108,8 @@ def closes(symbols, market):
                 r = by_code.get(s.split(".")[0])
                 if r is not None:
                     prices[s] = ts.apply_krx_close(prices[s], (r.date, r.Open, r.High, r.Low, r.Close, r.Volume))
-    return {s: df["Close"].dropna().to_numpy(float) for s, df in prices.items()}
+    got.update({s: df["Close"].dropna().to_numpy(float) for s, df in prices.items()})
+    return got
 
 
 def sma(a, n, end):
@@ -221,7 +232,7 @@ def run(market, dry_run=False):
     for m in markets:
         rules = [r for r in pf.get("price_rules", []) if market_of(r["s"]) == m]
         watch = [w for w in pf.get("trend_watch", []) if market_of(w["s"]) == m]
-        C = closes({x["s"] for x in rules + watch}, m)
+        C = closes({x["s"] for x in rules + watch}, m, {x["s"]: x["excd"] for x in rules + watch if x.get("excd")})
         lines = (check_market(m) + check_price_rules(rules, C) + check_trend(watch, C)
                  + check_new_buys(m, set(pf.get("exclude_industries", []))))
         if lines:
@@ -246,6 +257,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     logging.getLogger("yfinance").setLevel(logging.CRITICAL)
     logging.getLogger("scanner").setLevel(logging.WARNING)
+    logging.getLogger("kis").setLevel(logging.INFO)
     return run(args.market, args.dry_run)
 
 
