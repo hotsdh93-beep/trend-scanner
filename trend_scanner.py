@@ -535,16 +535,34 @@ def fetch_fundamentals(symbols, budget=420):
 
 
 INDEX = {"kr": ("^KS11", "코스피"), "us": ("^GSPC", "S&P 500")}
+# 판정에는 쓰지 않고 화면에 함께 보여주는 지수
+EXTRA_INDEX = {"kr": [("^KQ11", "코스닥")], "us": [("^IXIC", "나스닥")]}
 
 
-def market_condition(market):
+def market_condition(market, sym=None, name=None):
     """지수의 50일·200일선 위치로 시장 추세를 본다. 미너비니는 지수가 하락 추세일 때 신규 매수를 하지 않는다."""
-    sym, name = INDEX[market]
+    if sym is None:
+        sym, name = INDEX[market]
     try:
         df = yf.download(sym, period="2y", interval="1d", auto_adjust=False, progress=False, timeout=30)
         if isinstance(df.columns, pd.MultiIndex):
             df = df.xs(sym, axis=1, level=1) if sym in df.columns.get_level_values(1) else df.droplevel(1, axis=1)
-        C = df["Close"].dropna().to_numpy(float)
+        cl = df["Close"].dropna()
+        last = cl.index[-1].date()
+        # 일봉이 하루 늦게 올라오는 경우(코스피 등)가 있어, 장중 5분봉의 마지막 값으로 최신 거래일을 보탠다
+        try:
+            it = yf.download(sym, period="5d", interval="5m", auto_adjust=False, progress=False, timeout=30)
+            if isinstance(it.columns, pd.MultiIndex):
+                it = it.xs(sym, axis=1, level=1) if sym in it.columns.get_level_values(1) else it.droplevel(1, axis=1)
+            ic = it["Close"].dropna()
+            if len(ic):
+                d = ic.index[-1].date()
+                if d > last:
+                    cl = pd.concat([cl, pd.Series([float(ic.iloc[-1])], index=[pd.Timestamp(d)])])
+                    last = d
+        except Exception as ex:
+            log.warning("[%s] 지수 장중 시세 확인 실패: %s", market, ex)
+        C = cl.to_numpy(float)
         if len(C) < 220:
             return None
         e = len(C) - 1
@@ -557,7 +575,7 @@ def market_condition(market):
             state, label = "down", "하락 추세"
         return {"name": name, "close": round(float(C[e]), 2), "chg": round((C[e] / C[e - 1] - 1) * 100, 2),
                 "vs50": round((C[e] / m50 - 1) * 100, 1), "vs200": round((C[e] / m200 - 1) * 100, 1),
-                "state": state, "label": label}
+                "state": state, "label": label, "date": str(last)}
     except Exception as ex:
         log.warning("[%s] 지수 추세 확인 실패: %s", market, ex)
         return None
@@ -673,6 +691,7 @@ def scan(market):
         r["eps"], r["rev"] = f.get("eps"), f.get("rev")
         r["grade"] = grade_of(r)
     mkt = market_condition(market)
+    mkts = [x for x in [mkt] + [market_condition(market, s_, n_) for s_, n_ in EXTRA_INDEX.get(market, [])] if x]
     for r in rows:
         if r["grade"] == "A":
             r["view"] = minervini_view(r, mkt)
@@ -690,6 +709,7 @@ def scan(market):
         "seconds": round(time.time() - t0),
         "intraday": bool(as_of and market_open_now(market, as_of)),
         "mkt": mkt,
+        "mkts": mkts,
         "buy": int(sum(1 for r in rows if r.get("view", {}).get("v") == "매수 검토")),
     }
     log.info("[%s] 완료: %s", market, summary)
@@ -770,6 +790,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 "Pretendard","
 .mkt{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:14px}
 .mkt .dot{width:10px;height:10px;border-radius:50%;flex:none}
 .mkt.up .dot{background:var(--up)}.mkt.correction .dot{background:var(--warn)}.mkt.down .dot{background:var(--down)}
+.mkt.sub2{margin-top:6px;padding:9px 14px}.mkt.sub2 b{font-size:14px}
 .mkt b{font-size:15px}.mkt .sub{font-size:12.5px;color:var(--muted)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .sec,details.fold{scroll-margin-top:110px}
@@ -894,7 +915,7 @@ function render(){
  const vp=M.rows.filter(r=>r.grade!=='A'&&(r.vcp||(r.pattern&&r.pattern!=='컵 형성'&&r.score===8&&r.rs>=(S.patRs??85))));
  const ch=changes(m),h=hist(m),prevH=h.length>1?h[h.length-2]:null,dPass=prevH?S.pass-prevH.pass:null;
  v.innerHTML=`
- ${mk?`<div class="mkt ${mk.state}"><span class="dot"></span><div><b>${esc(mk.name)} ${esc(mk.label)}</b><div class="sub">${fmt(mk.close)} (${pct(mk.chg,2)}) · 50일선 ${pct(mk.vs50)} · 200일선 ${pct(mk.vs200)}${mk.state==='down'?' · 신규 매수 쉬는 구간':mk.state==='correction'?' · 매수 비중 줄이기':''}</div></div></div>`:''}
+ ${(S.mkts||(mk?[mk]:[])).map((k,i)=>`<div class="mkt ${k.state}${i?' sub2':''}"><span class="dot"></span><div><b>${esc(k.name)} ${esc(k.label)}</b>${i?' <span class="sub">(참고)</span>':''}<div class="sub">${k.date?esc(k.date.slice(5).replace('-','/'))+' ':''}${fmt(k.close)} (${pct(k.chg,2)}) · 50일선 ${pct(k.vs50)} · 200일선 ${pct(k.vs200)}${i?'':k.state==='down'?' · 신규 매수 쉬는 구간':k.state==='correction'?' · 매수 비중 줄이기':''}</div></div></div>`).join('')}
  <div class="stats"><div class="stat hl" data-go="A"><div class="n">${buy}</div><div class="l">매수 검토</div></div><div class="stat" data-go="A"><div class="n">${A.length}</div><div class="l">A등급</div></div><div class="stat" data-go="Bo"><div class="n">${fmt(S.gradeB??0)}</div><div class="l">B등급</div></div><div class="stat" data-go="8"><div class="n">${fmt(S.pass)}</div><div class="l">8개 조건${!dPass?'':` <span class="${dPass>0?'up':dPass<0?'down':''}">${dPass>0?'+':''}${dPass}</span>`}</div></div></div>
  <div class="legend"><div><span class="g A">A</span> 8개 조건 + 가격 위치(고점 ${S.maxFromHigh??15}% 이내, 50일선 +${S.maxAbove50??25}% 이하) + 실적(최근 분기 이익 +${S.epsMin??25}%, 매출 +${S.revMin??20}% 이상)</div><div><span class="g B">B</span> 8개 조건 + 가격 위치 (실적 미달이거나 실적 데이터 없음)</div><div><span class="g C">C</span> 8개 조건만 (고점에서 멀거나 50일선 위로 과열)</div></div>
  <p class="meta">기준일 ${esc(S.asOf)} ${S.intraday?'<b class="down">장중 시세</b>':'종가'} · 스캔 ${fmt(S.universe)}종목${S.missing>S.universe*0.05?` · <span class="down">시세 누락 ${fmt(S.missing)}</span>`:''}</p>
