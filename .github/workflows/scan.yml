@@ -40,7 +40,7 @@ jobs:
           python-version: "3.12"
 
       - name: 라이브러리 설치
-        run: pip install --quiet yfinance pandas numpy
+        run: pip install --quiet yfinance pandas numpy cryptography
 
       - name: 시장 결정
         run: |
@@ -58,6 +58,7 @@ jobs:
         continue-on-error: true
         env:
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+          PORTFOLIO_KEY: ${{ secrets.PORTFOLIO_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}

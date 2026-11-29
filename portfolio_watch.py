@@ -63,7 +63,15 @@ KR_SUFFIX = (".KS", ".KQ")
 
 # ---------------------------------------------------------------- 설정
 def load_portfolio():
-    raw = os.environ.get("PORTFOLIO_JSON", "").strip()
+    # 1순위: 저장소의 암호화 파일(portfolio.enc) + Secrets의 복호화 키(PORTFOLIO_KEY)
+    raw = ""
+    try:
+        import portfolio_crypto
+        raw = (portfolio_crypto.load_encrypted() or "").strip()
+    except Exception as e:
+        log.error("암호화된 보유 내역을 풀지 못했습니다 (%s). PORTFOLIO_JSON으로 대신합니다.", type(e).__name__)
+    # 2순위: Secrets의 PORTFOLIO_JSON, 3순위: PC의 portfolio.json
+    raw = raw or os.environ.get("PORTFOLIO_JSON", "").strip()
     if not raw and LOCAL_PORTFOLIO.exists():
         raw = LOCAL_PORTFOLIO.read_text(encoding="utf-8")
     if not raw:
