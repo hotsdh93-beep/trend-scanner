@@ -953,7 +953,7 @@
 {
 "market": "kr",
 "asOf": "2026-11-27",
-"scannedAt": "2026-11-28T03:31:22+09:00",
+"scannedAt": "2026-11-29T10:58:47+09:00",
 "universe": 618,
 "analyzed": 609,
 "missing": 0,
@@ -969,25 +969,48 @@
 "maxAbove50": 25.0,
 "epsMin": 25.0,
 "revMin": 20.0,
-"seconds": 39,
+"seconds": 30,
 "intraday": false,
 "mkt": {
 "name": "코스피",
-"close": 4711.21,
-"chg": 0.29,
-"vs50": -20.0,
-"vs200": -27.7,
+"close": 4915.68,
+"chg": 4.34,
+"vs50": -16.0,
+"vs200": -24.6,
 "state": "down",
-"label": "하락 추세"
+"label": "하락 추세",
+"date": "2026-11-27"
 },
+"mkts": [
+{
+"name": "코스피",
+"close": 4915.68,
+"chg": 4.34,
+"vs50": -16.0,
+"vs200": -24.6,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-11-27"
+},
+{
+"name": "코스닥",
+"close": 708.99,
+"chg": 8.13,
+"vs50": -6.8,
+"vs200": -24.6,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-11-27"
+}
+],
 "buy": 0
 },
 {
 "market": "us",
 "asOf": "2026-11-27",
-"scannedAt": "2026-11-28T13:02:14+09:00",
-"universe": 1811,
-"analyzed": 1773,
+"scannedAt": "2026-11-29T11:00:20+09:00",
+"universe": 1810,
+"analyzed": 1772,
 "missing": 0,
 "pass": 225,
 "near": 176,
@@ -1001,7 +1024,7 @@
 "maxAbove50": 25.0,
 "epsMin": 25.0,
 "revMin": 20.0,
-"seconds": 128,
+"seconds": 93,
 "intraday": false,
 "mkt": {
 "name": "S&P 500",
@@ -1010,8 +1033,31 @@
 "vs50": -3.9,
 "vs200": -0.8,
 "state": "down",
-"label": "하락 추세"
+"label": "하락 추세",
+"date": "2026-11-27"
 },
+"mkts": [
+{
+"name": "S&P 500",
+"close": 7297.49,
+"chg": 1.6,
+"vs50": -3.9,
+"vs200": -0.8,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-11-27"
+},
+{
+"name": "나스닥",
+"close": 24129.5,
+"chg": 2.31,
+"vs50": -7.0,
+"vs200": -4.1,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-11-27"
+}
+],
 "buy": 0
 }
 ]
