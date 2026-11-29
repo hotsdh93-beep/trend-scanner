@@ -32,10 +32,18 @@ class KIS:
     def __init__(self, key, secret):
         self.key, self.secret, self.token = key, secret, None
 
+    _shared = None
+
     @classmethod
     def from_env(cls):
+        """실행 한 번에 객체(=접근토큰)를 하나만 쓴다. 토큰 재발급은 1분당 1회로 제한돼 있어
+        국내·미국을 잇달아 조회할 때 새로 발급받으면 두 번째가 거절된다."""
         key, secret = os.environ.get("KIS_APP_KEY", "").strip(), os.environ.get("KIS_APP_SECRET", "").strip()
-        return cls(key, secret) if key and secret else None
+        if not (key and secret):
+            return None
+        if cls._shared is None or (cls._shared.key, cls._shared.secret) != (key, secret):
+            cls._shared = cls(key, secret)
+        return cls._shared
 
     # ------------------------------------------------------------ 공통
     def _auth(self):
@@ -115,6 +123,7 @@ def closes(symbols, excd_map=None):
                 res[s] = [m[k] for k in sorted(m)]
         except Exception as e:
             # 키·토큰이 섞일 수 있어 예외 내용은 찍지 않는다
-            log.warning("증권사 시세 조회 실패 1건 (%s)", type(e).__name__)
+            code = getattr(e, "code", "")
+            log.warning("증권사 시세 조회 실패 1건 (%s %s)", type(e).__name__, code)
     log.info("증권사 시세 %d/%d종목", len(res), len(symbols))
     return res
