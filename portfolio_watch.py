@@ -15,6 +15,7 @@
       PORTFOLIO_JSON      감시 규칙(아래 형식)
       TELEGRAM_BOT_TOKEN  텔레그램 봇 토큰
       TELEGRAM_CHAT_ID    알림 받을 채팅 ID
+      KIS_ACCOUNT  (선택) 한국투자증권 계좌번호. 있으면 잔고를 조회(주간 자금현황, 손절 알림)
       KIS_APP_KEY, KIS_APP_SECRET  (선택) 한국투자증권 API 키. 있으면 감시 종목 시세를 증권사 공식 시세로 확인
   - PC: 같은 이름의 환경 변수, 또는 이 폴더의 portfolio.json (.gitignore에 포함됨)
 
@@ -25,8 +26,13 @@ PORTFOLIO_JSON 형식 예시
      "below": 19000, "below_msg": "정리 기준 이탈: 투자 이유가 틀렸다고 보고 정리", "warn_pct": 5}
   ],
   "trend_watch": [{"s": "000660.KS", "n": "SK하이닉스"}, {"s": "005930.KS", "n": "삼성전자"}],
-  "exclude_industries": ["Semiconductors", "Semiconductor Equipment & Materials"]
+  "exclude_industries": ["Semiconductors", "Semiconductor Equipment & Materials"],
+  "holdings": [{"s": "043260.KQ", "n": "성호전자", "qty": 1000, "avg": 31800, "acct": "토스", "tag": "반도체·전자"}],
+  "stop_pct": 7
 }
+holdings: API로 못 가져오는 계좌(토스 등)의 보유 내역. 주간 자금현황(weekly)에 한투 잔고와 합쳐서 보여 준다.
+stop_pct: 한투 계좌 보유 종목이 평단 대비 이만큼(%) 내려간 날 손절 알림.
+한투 잔고를 쓰려면 Secrets에 KIS_ACCOUNT(12345678-01)도 넣는다.
 미국 종목은 "excd"(한국투자증권 거래소 코드: NAS 나스닥, NYS 뉴욕, AMS 아멕스·Arca)를 적으면 증권사 조회가 빨라진다.
 
 알림 종류 (모두 '어제→오늘' 사이에 상태가 바뀐 날에만 보낸다. 매일 같은 알림이 반복되지 않게)
@@ -222,18 +228,51 @@ def send_telegram(text):
     return False
 
 
+def check_kis_stops(market, holdings, stop_pct):
+    """한투 계좌 보유 종목(미너비니 매매용)이 평단 대비 손절선 아래로 내려간 날 알림."""
+    import kis_price
+    kis = kis_price.KIS.from_env()
+    out = []
+    for h in holdings:
+        if h["mkt"] != market or not h.get("avg"):
+            continue
+        stop = h["avg"] * (1 - stop_pct / 100)
+        try:
+            m = kis.kr_closes(h["s"], days=5) if market == "kr" else kis.us_closes(h["s"], h.get("excd"), days=5)
+        except Exception:
+            m = {}
+        c = [m[k] for k in sorted(m)]
+        if len(c) < 2:
+            continue
+        sym = h["s"] + (".KS" if market == "kr" else "")
+        if c[-2] >= stop > c[-1]:
+            out.append(f"🛑 {h['n']} {won(c[-1], sym)}: 손절선 {won(stop, sym)}(평단 -{stop_pct:g}%) 아래로 내려왔습니다. 미너비니 규칙대로 손절을 확인하세요.")
+    return out
+
+
+def kis_balance():
+    try:
+        import kis_price
+        return kis_price.balance()
+    except Exception as e:
+        log.warning("한투 잔고 확인 실패 (%s)", type(e).__name__)
+        return None
+
+
 def run(market, dry_run=False):
     pf = load_portfolio()
     if pf is None:
         log.info("감시 규칙이 없어 건너뜁니다.")
         return 0
     markets = ["kr", "us"] if market == "all" else [market]
+    bal = kis_balance()
     sections = []
     for m in markets:
         rules = [r for r in pf.get("price_rules", []) if market_of(r["s"]) == m]
         watch = [w for w in pf.get("trend_watch", []) if market_of(w["s"]) == m]
         C = closes({x["s"] for x in rules + watch}, m, {x["s"]: x["excd"] for x in rules + watch if x.get("excd")})
         lines = (check_market(m) + check_price_rules(rules, C) + check_trend(watch, C)
+                 + (check_kis_stops(m, bal["holdings"], float(pf.get("stop_pct", 7))) if bal else [])
                  + check_new_buys(m, set(pf.get("exclude_industries", []))))
         if lines:
             title = "🇰🇷 한국장" if m == "kr" else "🇺🇸 미국장"
@@ -243,21 +282,121 @@ def run(market, dry_run=False):
     if not sections:
         return 0
     text = "📌 투자 계획 알림\n\n" + "\n\n".join(sections) + "\n\n규칙으로 자동 확인한 알림이며 투자 권유가 아닙니다."
+    return _deliver(text, dry_run)
+
+
+def _deliver(text, dry_run):
     if dry_run:
         print(text)
         return 0
     return 0 if send_telegram(text) else 1
 
 
+# ---------------------------------------------------------------- 주간 자금현황
+def usd_krw():
+    try:
+        import yfinance as yf
+        df = yf.download("KRW=X", period="10d", interval="1d", progress=False, timeout=20)
+        v = df["Close"].dropna()
+        return float(v.iloc[-1].iloc[0] if hasattr(v.iloc[-1], "iloc") else v.iloc[-1])
+    except Exception:
+        return None
+
+
+def eok(v):
+    return f"{v / 1e8:.2f}억" if abs(v) >= 1e8 else f"{v / 1e4:,.0f}만"
+
+
+def weekly(dry_run=False):
+    """적어 둔 보유 내역(토스 등) + 한투 잔고(API)를 합친 주간 자금현황."""
+    pf = load_portfolio()
+    if pf is None:
+        log.info("감시 규칙이 없어 건너뜁니다.")
+        return 0
+    items = []
+    for h in pf.get("holdings", []):
+        m = market_of(h["s"])
+        items.append({"s": h["s"], "n": h.get("n", h["s"]), "qty": float(h["qty"]), "avg": h.get("avg"),
+                      "price": None, "cur": "KRW" if m == "kr" else "USD", "acct": h.get("acct", "기타"),
+                      "mkt": m, "tag": h.get("tag", ""), "excd": h.get("excd")})
+    for m in ("kr", "us"):
+        need = [i for i in items if i["mkt"] == m]
+        if need:
+            C = closes({i["s"] for i in need}, m, {i["s"]: i["excd"] for i in need if i.get("excd")})
+            for i in need:
+                c = C.get(i["s"])
+                i["price"] = float(c[-1]) if c is not None and len(c) else None
+    bal = kis_balance()
+    tags = {h["s"]: h.get("tag", "") for h in pf.get("holdings", [])}
+    tags.update({t["s"]: t.get("tag", "") for t in pf.get("tags", [])})
+    if bal:
+        for h in bal["holdings"]:
+            h["tag"] = tags.get(h["s"], tags.get(h["s"] + ".KS", tags.get(h["s"] + ".KQ", "")))
+            items.append(h)
+    fx = usd_krw()
+    rows, missing = [], []
+    for i in items:
+        if not i.get("price"):
+            missing.append(i["n"])
+            continue
+        rate = 1.0 if i["cur"] == "KRW" else fx
+        if rate is None:
+            missing.append(i["n"])
+            continue
+        val = i["qty"] * i["price"] * rate
+        cost = i["qty"] * i["avg"] * rate if i.get("avg") else None
+        rows.append({**i, "val": val, "cost": cost})
+    cash = (bal or {}).get("cash_krw") or 0
+    if bal and bal.get("cash_usd") and fx:
+        cash += bal["cash_usd"] * fx
+    total = sum(r["val"] for r in rows) + cash
+    if total <= 0:
+        log.info("주간 자금현황: 계산할 보유 내역 없음")
+        return 0
+    cost_rows = [r for r in rows if r["cost"]]
+    pnl = sum(r["val"] - r["cost"] for r in cost_rows)
+    cost = sum(r["cost"] for r in cost_rows)
+    lines = [f"📊 주간 자금현황 ({__import__('datetime').date.today():%Y-%m-%d})", "",
+             f"총평가 {eok(total)}원" + (f" · 평가손익 {'+' if pnl >= 0 else ''}{eok(pnl)}원 ({pnl / cost * 100:+.1f}%)" if cost else "")]
+    accts = {}
+    for r in rows:
+        accts[r["acct"]] = accts.get(r["acct"], 0) + r["val"]
+    if cash:
+        accts["한투"] = accts.get("한투", 0) + cash
+    lines.append(" · ".join(f"{a} {eok(v)}원" for a, v in sorted(accts.items(), key=lambda x: -x[1]))
+                 + (f" (한투 예수금 {eok(cash)}원 포함)" if cash else ""))
+    if fx:
+        lines.append(f"환율 {fx:,.0f}원/$")
+    lines += ["", "종목별 (비중 · 손익률)"]
+    for r in sorted(rows, key=lambda x: -x["val"]):
+        pr = f" · {(r['val'] / r['cost'] - 1) * 100:+.1f}%" if r["cost"] else ""
+        warn = " ⚠️" if r["val"] / total > 0.3 else ""
+        lines.append(f"- {r['n']} {eok(r['val'])}원 {r['val'] / total * 100:.0f}%{pr}{warn}")
+    by_tag = {}
+    for r in rows:
+        if r.get("tag"):
+            by_tag[r["tag"]] = by_tag.get(r["tag"], 0) + r["val"]
+    if by_tag:
+        lines += ["", "묶음별 비중: " + " · ".join(f"{k} {v / total * 100:.0f}%" for k, v in sorted(by_tag.items(), key=lambda x: -x[1]))]
+    if missing:
+        lines += ["", "시세를 받지 못해 빠진 종목: " + ", ".join(missing)]
+    lines += ["", "⚠️는 한 종목 비중 30% 초과. 규칙으로 계산한 현황이며 투자 권유가 아닙니다."]
+    log.info("주간 자금현황 %d종목", len(rows))
+    return _deliver("\n".join(lines), dry_run)
+
+
 def main():
     ap = argparse.ArgumentParser(description="보유 종목 감시 알림")
-    ap.add_argument("market", choices=["kr", "us", "all"], nargs="?", default="all")
+    ap.add_argument("market", choices=["kr", "us", "all", "weekly"], nargs="?", default="all",
+                    help="kr/us/all: 감시 알림, weekly: 주간 자금현황")
     ap.add_argument("--dry-run", action="store_true", help="전송하지 않고 출력만")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     logging.getLogger("yfinance").setLevel(logging.CRITICAL)
     logging.getLogger("scanner").setLevel(logging.WARNING)
     logging.getLogger("kis").setLevel(logging.INFO)
+    if args.market == "weekly":
+        return weekly(args.dry_run)
     return run(args.market, args.dry_run)
 
 

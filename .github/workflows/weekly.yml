@@ -1,0 +1,37 @@
+# 주간 자금현황 → 텔레그램 (매주 월요일 07:10 한국 시간)
+# 보유 내역·잔고는 텔레그램으로만 보내고, 공개 로그·저장소에는 남기지 않는다.
+name: 주간 자금현황
+
+on:
+  schedule:
+    - cron: "10 22 * * 0"    # 일 22:10 UTC = 월 07:10 (한국 시간)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: 라이브러리 설치
+        run: pip install --quiet yfinance pandas numpy
+
+      - name: 주간 자금현황 보내기
+        env:
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+          KIS_ACCOUNT: ${{ secrets.KIS_ACCOUNT }}
+        run: python portfolio_watch.py weekly 2>/dev/null

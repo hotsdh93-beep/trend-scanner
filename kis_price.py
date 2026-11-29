@@ -127,3 +127,65 @@ def closes(symbols, excd_map=None):
             log.warning("증권사 시세 조회 실패 1건 (%s %s)", type(e).__name__, code)
     log.info("증권사 시세 %d/%d종목", len(res), len(symbols))
     return res
+
+
+# ---------------------------------------------------------------- 잔고 (조회 전용)
+EXCG_TO_EXCD = {"NASD": "NAS", "NAS": "NAS", "NYSE": "NYS", "NYS": "NYS", "AMEX": "AMS", "AMS": "AMS"}
+
+
+def _num(row, *names):
+    """응답 필드명이 버전마다 조금씩 달라 후보 이름을 차례로 본다. 없으면 None."""
+    for n in names:
+        v = row.get(n)
+        if v not in (None, ""):
+            try:
+                return float(v)
+            except ValueError:
+                pass
+    return None
+
+
+def balance():
+    """한국투자증권 본인 계좌 잔고. KIS_ACCOUNT(12345678-01)가 없으면 None.
+    반환: {"holdings": [{"s","n","qty","avg","price","cur","acct"}], "cash_krw", "cash_usd"}
+    (마이데이터로 연결한 다른 증권사 계좌는 API로 조회되지 않는다)"""
+    kis = KIS.from_env()
+    acct = os.environ.get("KIS_ACCOUNT", "").replace("-", "").strip()
+    if kis is None or len(acct) != 10:
+        return None
+    cano, prdt = acct[:8], acct[8:]
+    out = {"holdings": [], "cash_krw": None, "cash_usd": None}
+    try:
+        d = kis._get("/uapi/domestic-stock/v1/trading/inquire-balance", "TTTC8434R", {
+            "CANO": cano, "ACNT_PRDT_CD": prdt, "AFHR_FLPR_YN": "N", "OFL_YN": "", "INQR_DVSN": "02",
+            "UNPR_DVSN": "01", "FUND_STTL_ICLD_YN": "N", "FNCG_AMT_AUTO_RDPT_YN": "N", "PRCS_DVSN": "00",
+            "CTX_AREA_FK100": "", "CTX_AREA_NK100": ""})
+        for r in d.get("output1") or []:
+            qty = _num(r, "hldg_qty")
+            if qty and qty > 0:
+                out["holdings"].append({"s": r.get("pdno", ""), "n": r.get("prdt_name", r.get("pdno", "")), "qty": qty,
+                                        "avg": _num(r, "pchs_avg_pric"), "price": _num(r, "prpr"),
+                                        "cur": "KRW", "acct": "한투", "mkt": "kr"})
+        o2 = d.get("output2") or []
+        o2 = o2[0] if isinstance(o2, list) and o2 else (o2 if isinstance(o2, dict) else {})
+        out["cash_krw"] = _num(o2, "dnca_tot_amt")
+    except Exception as e:
+        log.warning("한투 국내 잔고 조회 실패 (%s %s)", type(e).__name__, getattr(e, "code", ""))
+    try:
+        d = kis._get("/uapi/overseas-stock/v1/trading/inquire-present-balance", "CTRP6504R", {
+            "CANO": cano, "ACNT_PRDT_CD": prdt, "WCRC_FRCR_DVSN_CD": "02", "NATN_CD": "840",
+            "TR_MKET_CD": "00", "INQR_DVSN_CD": "00"})
+        for r in d.get("output1") or []:
+            qty = _num(r, "cblc_qty13", "ccld_qty_smtl1", "ovrs_cblc_qty")
+            if qty and qty > 0:
+                out["holdings"].append({"s": r.get("pdno", ""), "n": r.get("prdt_name", r.get("pdno", "")), "qty": qty,
+                                        "avg": _num(r, "avg_unpr3", "pchs_avg_pric"),
+                                        "price": _num(r, "ovrs_now_pric1", "now_pric2"), "cur": "USD", "acct": "한투",
+                                        "mkt": "us", "excd": EXCG_TO_EXCD.get(r.get("ovrs_excg_cd", ""), None)})
+        for r in d.get("output2") or []:
+            if r.get("crcy_cd", "USD") == "USD":
+                out["cash_usd"] = _num(r, "frcr_dncl_amt_2", "frcr_dncl_amt1")
+    except Exception as e:
+        log.warning("한투 해외 잔고 조회 실패 (%s %s)", type(e).__name__, getattr(e, "code", ""))
+    log.info("한투 잔고 %d종목", len(out["holdings"]))
+    return out
