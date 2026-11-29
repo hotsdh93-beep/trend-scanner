@@ -953,7 +953,7 @@
 {
 "market": "kr",
 "asOf": "2026-11-27",
-"scannedAt": "2026-11-29T10:58:47+09:00",
+"scannedAt": "2026-11-29T20:30:38+09:00",
 "universe": 618,
 "analyzed": 609,
 "missing": 0,
@@ -1008,7 +1008,7 @@
 {
 "market": "us",
 "asOf": "2026-11-27",
-"scannedAt": "2026-11-29T11:00:20+09:00",
+"scannedAt": "2026-11-29T20:32:16+09:00",
 "universe": 1810,
 "analyzed": 1772,
 "missing": 0,
@@ -1024,7 +1024,7 @@
 "maxAbove50": 25.0,
 "epsMin": 25.0,
 "revMin": 20.0,
-"seconds": 93,
+"seconds": 98,
 "intraday": false,
 "mkt": {
 "name": "S&P 500",
