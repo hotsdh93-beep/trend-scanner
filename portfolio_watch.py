@@ -267,12 +267,29 @@ def kis_balance():
         return None
 
 
+def take_profit_rules(pf):
+    """holdings의 take_profit([{"pct": 5, "msg": "절반 익절"}, ...])을 평단 기준 가격 규칙으로 바꾼다.
+    추가 매수로 평단이 바뀌어도 holdings만 고치면 기준가가 따라간다."""
+    out = []
+    for h in pf.get("holdings", []):
+        for tp in h.get("take_profit", []):
+            if not h.get("avg"):
+                continue
+            pct = float(tp.get("pct", 0))
+            price = round(float(h["avg"]) * (1 + pct / 100), 4)
+            label = "평단 회복" if pct == 0 else f"평단 +{pct:g}%"
+            out.append({"s": h["s"], "n": h.get("n", h["s"]), "excd": h.get("excd"), "above": price,
+                        "above_msg": f"{label}: {tp.get('msg', '')}".rstrip(": "), "warn_pct": tp.get("warn_pct", 0)})
+    return out
+
+
 def run(market, dry_run=False):
     pf = load_portfolio()
     if pf is None:
         log.info("감시 규칙이 없어 건너뜁니다.")
         return 0
     markets = ["kr", "us"] if market == "all" else [market]
+    pf = {**pf, "price_rules": pf.get("price_rules", []) + take_profit_rules(pf)}
     bal = kis_balance()
     sections = []
     for m in markets:
