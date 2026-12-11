@@ -1831,6 +1831,61 @@
 "buy": 0
 },
 {
+"market": "us",
+"asOf": "2026-12-10",
+"scannedAt": "2026-12-11T20:39:12+09:00",
+"universe": 1782,
+"analyzed": 1742,
+"missing": 0,
+"pass": 228,
+"near": 138,
+"vcp": 13,
+"patterns": 54,
+"patRs": 85,
+"gradeA": 31,
+"gradeB": 179,
+"rsMin": 80,
+"maxFromHigh": 15.0,
+"maxAbove50": 25.0,
+"epsMin": 25.0,
+"revMin": 20.0,
+"seconds": 82,
+"intraday": false,
+"mkt": {
+"name": "S&P 500",
+"close": 7046.57,
+"chg": -2.91,
+"vs50": -6.3,
+"vs200": -4.4,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-12-10"
+},
+"mkts": [
+{
+"name": "S&P 500",
+"close": 7046.57,
+"chg": -2.91,
+"vs50": -6.3,
+"vs200": -4.4,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-12-10"
+},
+{
+"name": "나스닥",
+"close": 23334.34,
+"chg": -3.03,
+"vs50": -8.3,
+"vs200": -7.6,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-12-10"
+}
+],
+"buy": 0
+},
+{
 "market": "kr",
 "asOf": "2026-12-11",
 "scannedAt": "2026-12-11T11:04:43+09:00",
