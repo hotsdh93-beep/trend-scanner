@@ -2159,5 +2159,60 @@
 }
 ],
 "buy": 0
+},
+{
+"market": "us",
+"asOf": "2026-12-16",
+"scannedAt": "2026-12-17T11:36:07+09:00",
+"universe": 1775,
+"analyzed": 1730,
+"missing": 0,
+"pass": 203,
+"near": 129,
+"vcp": 20,
+"patterns": 35,
+"patRs": 85,
+"gradeA": 24,
+"gradeB": 154,
+"rsMin": 80,
+"maxFromHigh": 15.0,
+"maxAbove50": 25.0,
+"epsMin": 25.0,
+"revMin": 20.0,
+"seconds": 74,
+"intraday": false,
+"mkt": {
+"name": "S&P 500",
+"close": 6974.08,
+"chg": 1.17,
+"vs50": -6.5,
+"vs200": -5.4,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-12-16"
+},
+"mkts": [
+{
+"name": "S&P 500",
+"close": 6974.08,
+"chg": 1.17,
+"vs50": -6.5,
+"vs200": -5.4,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-12-16"
+},
+{
+"name": "나스닥",
+"close": 23448.5,
+"chg": 1.48,
+"vs50": -6.7,
+"vs200": -7.1,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-12-16"
+}
+],
+"buy": 0
 }
 ]
