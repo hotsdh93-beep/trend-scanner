@@ -2984,5 +2984,60 @@
 }
 ],
 "buy": 15
+},
+{
+"market": "kr",
+"asOf": "2026-12-29",
+"scannedAt": "2026-12-30T01:50:04+09:00",
+"universe": 653,
+"analyzed": 644,
+"missing": 0,
+"pass": 32,
+"near": 30,
+"vcp": 6,
+"patterns": 8,
+"patRs": 85,
+"gradeA": 2,
+"gradeB": 16,
+"rsMin": 80,
+"maxFromHigh": 15.0,
+"maxAbove50": 25.0,
+"epsMin": 25.0,
+"revMin": 20.0,
+"seconds": 34,
+"intraday": false,
+"mkt": {
+"name": "코스피",
+"close": 5225.25,
+"chg": 1.68,
+"vs50": -1.0,
+"vs200": -19.4,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-12-29"
+},
+"mkts": [
+{
+"name": "코스피",
+"close": 5225.25,
+"chg": 1.68,
+"vs50": -1.0,
+"vs200": -19.4,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-12-29"
+},
+{
+"name": "코스닥",
+"close": 758.31,
+"chg": 2.79,
+"vs50": 6.0,
+"vs200": -15.6,
+"state": "down",
+"label": "하락 추세",
+"date": "2026-12-29"
+}
+],
+"buy": 0
 }
 ]
