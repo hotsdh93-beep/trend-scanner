@@ -3043,7 +3043,7 @@
 {
 "market": "kr",
 "asOf": "2026-12-30",
-"scannedAt": "2027-01-01T01:49:45+09:00",
+"scannedAt": "2027-01-02T01:57:57+09:00",
 "universe": 660,
 "analyzed": 649,
 "missing": 0,
@@ -3059,7 +3059,7 @@
 "maxAbove50": 25.0,
 "epsMin": 25.0,
 "revMin": 20.0,
-"seconds": 35,
+"seconds": 31,
 "intraday": false,
 "mkt": {
 "name": "코스피",
